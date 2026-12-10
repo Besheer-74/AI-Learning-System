@@ -1,5 +1,3 @@
-"""Text embedding helpers for retrieval and similarity workflows."""
-
 from collections.abc import Sequence
 from typing import Any
 
@@ -8,8 +6,6 @@ from app.core.model_manager import ModelManager, model_manager
 
 
 class Embeddings:
-    """Generate vectors using the configured Ollama embedding model."""
-
     def __init__(self, manager: ModelManager | None = None) -> None:
         self.manager = manager or model_manager
 
@@ -18,12 +14,11 @@ class Embeddings:
         vectors = getattr(response, "embeddings", None)
         if vectors is None and isinstance(response, dict):
             vectors = response.get("embeddings")
-        if vectors is None:
+        if not vectors:
             raise ValueError("Ollama returned no embeddings")
         return [[float(value) for value in vector] for vector in vectors]
 
     def embed(self, text: str) -> list[float]:
-        """Embed one text string and return its vector."""
         if not text.strip():
             raise ValueError("Text to embed must not be empty")
         try:
@@ -35,7 +30,6 @@ class Embeddings:
             raise ModelConnectionError(f"Ollama embedding request failed: {exc}") from exc
 
     def embed_many(self, texts: Sequence[str]) -> list[list[float]]:
-        """Embed multiple strings in one Ollama request, preserving order."""
         if not texts:
             return []
         if any(not text.strip() for text in texts):
@@ -53,7 +47,6 @@ class Embeddings:
             raise ModelConnectionError(f"Ollama embedding request failed: {exc}") from exc
 
     async def aembed(self, text: str) -> list[float]:
-        """Async equivalent of :meth:`embed`."""
         if not text.strip():
             raise ValueError("Text to embed must not be empty")
         try:
@@ -65,7 +58,6 @@ class Embeddings:
             raise ModelConnectionError(f"Ollama embedding request failed: {exc}") from exc
 
     async def aembed_many(self, texts: Sequence[str]) -> list[list[float]]:
-        """Async batch embedding counterpart to :meth:`embed_many`."""
         if not texts:
             return []
         if any(not text.strip() for text in texts):

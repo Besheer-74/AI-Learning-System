@@ -1,4 +1,3 @@
-
 from http import HTTPStatus
 
 
@@ -18,14 +17,24 @@ class ModelConnectionError(AIServiceError):
     default_message = "Failed to connect to Ollama server"
 
 
+class ModelOutputError(AIServiceError):
+    status_code = HTTPStatus.BAD_GATEWAY
+    default_message = "The language model returned an invalid response"
+
+
 class DocumentProcessingError(AIServiceError):
     status_code = HTTPStatus.UNPROCESSABLE_ENTITY
     default_message = "Error occurred while processing document"
 
 
 class VectorStoreError(AIServiceError):
-    status_code = HTTPStatus.INTERNAL_SERVER_ERROR
+    status_code = HTTPStatus.SERVICE_UNAVAILABLE
     default_message = "Qdrant vector store error"
+
+
+class PromptInputError(AIServiceError):
+    status_code = HTTPStatus.UNPROCESSABLE_ENTITY
+    default_message = "Invalid prompt input"
 
 
 class PromptNotFoundError(AIServiceError):

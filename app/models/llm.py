@@ -1,5 +1,3 @@
-"""Ollama chat model helpers used by AI workflows."""
-
 from collections.abc import AsyncIterator, Iterator, Sequence
 from typing import Any
 
@@ -10,8 +8,6 @@ from app.core.model_manager import ModelManager, model_manager
 
 
 class LLM:
-    """Small sync/async interface for the configured Ollama chat model."""
-
     def __init__(self, manager: ModelManager | None = None) -> None:
         self.manager = manager or model_manager
 
@@ -35,7 +31,6 @@ class LLM:
         num_predict: int | None = None,
         **options: Any,
     ) -> str:
-        """Generate one complete answer from chat messages."""
         kwargs = self.manager.get_chat_kwargs(
             json_schema=json_schema,
             json_mode=json_mode,
@@ -65,7 +60,6 @@ class LLM:
         num_predict: int | None = None,
         **options: Any,
     ) -> str:
-        """Async equivalent of :meth:`generate`."""
         kwargs = self.manager.get_chat_kwargs(
             json_schema=json_schema,
             json_mode=json_mode,
@@ -86,7 +80,6 @@ class LLM:
     def stream(
         self, messages: Sequence[dict[str, str]], **kwargs: Any
     ) -> Iterator[str]:
-        """Yield generated text as Ollama returns it."""
         chat_kwargs = self.manager.get_chat_kwargs(**kwargs)
         try:
             for chunk in self.manager.get_ollama_client().chat(
@@ -101,7 +94,6 @@ class LLM:
     async def astream(
         self, messages: Sequence[dict[str, str]], **kwargs: Any
     ) -> AsyncIterator[str]:
-        """Async streaming counterpart to :meth:`stream`."""
         chat_kwargs = self.manager.get_chat_kwargs(**kwargs)
         try:
             stream = await self.manager.get_async_ollama_client().chat(

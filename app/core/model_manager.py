@@ -11,7 +11,7 @@ from qdrant_client import QdrantClient
 
 from app.core import config as app_config
 from app.core.config import Settings
-from app.core.exceptions import DocumentProcessingError, ModelConnectionError
+from app.core.exceptions import DocumentProcessingError, ModelConnectionError, VectorStoreError
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +87,7 @@ class ModelManager:
                                 timeout=int(self._cfg("QDRANT_TIMEOUT", 10)),
                             )
                     except Exception as exc:
-                        raise ModelConnectionError(f"Failed to connect to Qdrant: {exc}") from exc
+                        raise VectorStoreError(f"Failed to connect to Qdrant: {exc}") from exc
         return self._qdrant_client
 
     def get_docling_converter(self) -> Any:

@@ -6,20 +6,11 @@ import logging
 import re
 from dataclasses import dataclass
 from enum import StrEnum
-from http import HTTPStatus
 from typing import Any, Callable
 
 from pydantic import BaseModel
 
-from app.core.exceptions import AIServiceError, PromptNotFoundError
-
-try:
-    from app.core.exceptions import PromptInputError
-except ImportError:
-
-    class PromptInputError(AIServiceError):
-        status_code = HTTPStatus.UNPROCESSABLE_ENTITY
-        default_message = "Invalid prompt input"
+from app.core.exceptions import AIServiceError, PromptInputError, PromptNotFoundError
 
 
 logger = logging.getLogger(__name__)
@@ -537,7 +528,15 @@ class PromptManager:
 
         default_hint = {
             "type": "object",
-            "required": ["title", "overview", "key_concepts", "definitions", "takeaways"],
+            "required": [
+                "title",
+                "overview",
+                "key_concepts",
+                "definitions",
+                "takeaways",
+                "real_world_examples",
+                "self_check_questions",
+            ],
             "properties": {
                 "title": {"type": "string"},
                 "overview": {"type": "string"},
@@ -569,14 +568,35 @@ class PromptManager:
                     "maxItems": n_takeaways,
                     "items": {"type": "string"},
                 },
+                "real_world_examples": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 4,
+                    "items": {"type": "string"},
+                },
+                "self_check_questions": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 5,
+                    "items": {"type": "string"},
+                },
             },
         }
+
+        extra_summary_rules = (
+            "Populate 'real_world_examples' with 2 to 4 concrete, relatable real-world examples or "
+            "analogies grounded strictly in the concepts and facts of <content>. "
+            "Populate 'self_check_questions' with 3 to 5 concise self-review questions grounded in "
+            "<content> to help the student test their understanding, without giving away the answers "
+            "directly in the questions."
+        )
 
         system_prompt = self._compose_system_prompt(
             template,
             target_language=target_language,
             json_schema=json_schema or default_hint,
             force_json=True,
+            extra_instructions=extra_summary_rules,
         )
         params = self._format_task_parameters(
             {

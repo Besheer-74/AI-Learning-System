@@ -1,6 +1,6 @@
 # AI Learning Service
 
-`ai-learning-service` is a FastAPI-based backend service powering an AI learning and community platform[cite: 1, 3]. It combines local/remote LLM inference (**Qwen3 4B** via **Ollama**), document extraction (**Docling**), semantic retrieval (**Qdrant**), and strict schema validation (**Pydantic**) to deliver fast, grounded learning workflows without over-engineering.
+`ai-learning-service` is a FastAPI-based backend service powering an AI learning and community platform[cite: 1, 3]. It combines local/remote LLM inference (**Qwen3.5 4B** via **Ollama**), document extraction (**Docling**), semantic retrieval (**Qdrant**), and strict schema validation (**Pydantic**) to deliver fast, grounded learning workflows without over-engineering.
 
 Not every feature uses full RAG: semantic retrieval is reserved for features that genuinely need grounded lookup or similarity search (such as **AI Tutor** and **Duplicate Questions**), while structured features operate directly on selected lecture content, user performance data, or classification rules.
 
@@ -11,7 +11,7 @@ Not every feature uses full RAG: semantic retrieval is reserved for features tha
 * **Language:** Python
 * **API Framework:** FastAPI
 * **Model Runtime:** Ollama
-* **LLM:** Qwen3 4B (quantized)
+* **LLM:** Qwen3.5 4B (`qwen3.5:4b`)
 * **Document Extraction:** Docling
 * **Embeddings:** Multilingual embeddings (`multilingual-e5-small` / Qwen embeddings)
 * **Vector Database:** Qdrant
@@ -87,6 +87,14 @@ Copy `.env.example` to `.env` and adjust values if needed:
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 Once running, open the interactive API docs at `http://localhost:8000/docs`.
+
+### Available Study Endpoints
+
+* `POST /documents` — Upload a PDF, DOCX, PPTX, TXT, MD, or HTML file as multipart form data with `course_id` and `file`; `document_id` is optional.
+* `POST /summaries` — Generate a summary from indexed course material. The JSON body requires `course_id`; `document_id` and `topic` are optional.
+* `POST /quizzes` — Generate questions from indexed course material. The JSON body requires `course_id`; it supports optional `document_id` and `topic`, plus `num_questions`, `difficulty`, and `question_type`.
+
+Uploaded documents are chunked, embedded, and stored in Qdrant for the summary and quiz endpoints.
 
 ---
 
@@ -180,7 +188,7 @@ ai-learning-service/
 Thin route handlers responsible for receiving HTTP requests, validating payloads via `app/schemas/`, invoking `app/workflows/`, and returning responses (including streaming responses where applicable).
 
 * `app/api/__init__.py` — Package initializer for API routers.
-* `app/api/documents.py` — Endpoints for uploading, listing/inspecting, and deleting study materials.
+* `app/api/documents.py` — Endpoint for uploading study materials into the course collection.
 * `app/api/tutor.py` — Conversational endpoint for the **AI Tutor** feature, supporting grounded Q&A and streaming output.
 * `app/api/summaries.py` — Endpoint for generating **Lecture Summary** outputs.
 * `app/api/mindmaps.py` — Endpoint for generating **Mind Map** graph structures.
@@ -210,7 +218,7 @@ Transforms raw uploaded files into clean, structured, metadata-enriched chunks r
 Isolates direct communication with AI models so switching models or endpoints does not break workflows.
 
 * `app/models/__init__.py` — Package initializer for model wrappers.
-* `app/models/llm.py` — Wrapper around **Qwen3 4B** via **Ollama**, supporting standard generation, streaming, thinking mode control, and structured JSON output.
+* `app/models/llm.py` — Wrapper around **Qwen3.5 4B** via **Ollama**, supporting standard generation, streaming, thinking mode control, and structured JSON output.
 * `app/models/embeddings.py` — Wrapper for generating text embeddings used in semantic search and duplicate question matching.
 
 ### `app/rag/` — Retrieval & Context Assembly
@@ -261,7 +269,7 @@ Tools and datasets to test accuracy, grounding, JSON reliability, and latency be
 
 ## Data Flow Conventions
 
-* **Grounded Q&A (`tutor.py`):** User query + optional filters -> `retriever.py` -> `context_builder.py` -> `prompt_manager.py` -> `llm.py` (`Qwen3 4B`) -> streamed/structured answer with citations.
+* **Grounded Q&A (`tutor.py`):** User query + optional filters -> `retriever.py` -> `context_builder.py` -> `prompt_manager.py` -> `llm.py` (`Qwen3.5 4B`) -> streamed/structured answer with citations.
 * **Content-Driven Generation (`summary.py`, `mindmap.py`, `flashcards.py`, `quiz.py`):** Target lecture/topic content (selected directly or retrieved) -> `prompt_manager.py` -> `llm.py` with Pydantic schema (`app/schemas/`) -> validated JSON output.
 * **Duplicate Question Detection (`duplicate_questions.py`):** New question -> `embeddings.py` -> similarity search in `Qdrant` -> return top matches above threshold.
 * **Performance, Planning & Moderation (`performance.py`, `learning_plan.py`, `moderation.py`):** Structured metrics/progress or post/comment text -> `prompt_manager.py` -> `llm.py` with Pydantic schema -> validated result.
