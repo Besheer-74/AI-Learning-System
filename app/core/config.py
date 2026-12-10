@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8000
     OLLAMA_BASE_URL: str = "http://localhost:11434"
-    LLM_MODEL: str = "qwen2.5-coder:7b"
+    LLM_MODEL: str = "qwen3.5:4b"
     EMBEDDING_MODEL: str = "qwen3-embedding:0.6b"
     LLM_NUM_CTX: int = 4096
     LLM_TEMPERATURE: float = 0.3
