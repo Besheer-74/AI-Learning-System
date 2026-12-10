@@ -67,7 +67,7 @@ pip install -r requirements.txt
 ### Step 3: Pull Required Ollama Models
 Download the chat model and the embedding model before starting the API:
 ```bash
-ollama pull qwen3:4b
+ollama pull qwen3.5:4b
 ollama pull qwen3-embedding:0.6b
 ```
 
