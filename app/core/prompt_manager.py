@@ -237,7 +237,7 @@ class PromptManager:
                     "drop-offs on hard items).\n"
                     "4. Rank weak_topics by urgency (lowest accuracy, highest weight/frequency, and foundational "
                     "dependency) and pair them with concrete, actionable remediation steps.\n"
-                    "5. If <performance_data> contains 'computed_metrics', quote those numbers exactly. "
+                    "5. If reporting numbers, use only exact values from 'computed_metrics'. "
                     "NEVER compute or estimate accuracy or counts yourself."
                 ),
                 user_template=(
@@ -994,6 +994,19 @@ class PromptManager:
             primary_source_tag="performance_data",
             json_schema=json_schema or default_hint,
             force_json=True,
+            extra_instructions=(
+                "For feedback only, treat computed_metrics as final. Do not repeat scores, "
+                "percentages or counts in prose. Describe this attempt only. Do not infer "
+                "a misconception from a skipped question or claim long-term mastery. "
+                "Topics in unassessed_topics have no attempted answers. Never label them weak. "
+                "The incorrect_examples are a sample. Return an empty error_patterns array "
+                "unless at least two incorrect examples support the same pattern. "
+                "Keep the summary to one short sentence and give one or two concise "
+                "practice steps for the highest priority weak topics, or "
+                "suggest a next challenge if all answers are correct. If all were skipped, "
+                "state that evidence is insufficient and recommend attempting the quiz."
+                if computed_metrics and json_schema else None
+            ),
         )
         params = self._format_task_parameters(
             {

@@ -1,6 +1,6 @@
 # AI Learning Service
 
-`ai-learning-service` is a FastAPI-based backend service powering an AI learning and community platform[cite: 1, 3]. It combines local/remote LLM inference (**Qwen3.5 4B** via **Ollama**), document extraction (**Docling**), semantic retrieval (**Qdrant**), and strict schema validation (**Pydantic**) to deliver fast, grounded learning workflows without over-engineering.
+`ai-learning-service` is a FastAPI-based backend service powering an AI learning and community platform. It combines local/remote LLM inference (**Qwen3.5 4B** via **Ollama**), document extraction (**Docling**), semantic retrieval (**Qdrant**), and strict schema validation (**Pydantic**) to deliver fast, grounded learning workflows without over-engineering.
 
 Not every feature uses full RAG: semantic retrieval is reserved for features that genuinely need grounded lookup or similarity search (such as **AI Tutor** and **Duplicate Questions**), while structured features operate directly on selected lecture content, user performance data, or classification rules.
 
@@ -15,9 +15,9 @@ Not every feature uses full RAG: semantic retrieval is reserved for features tha
 * **Document Extraction:** Docling
 * **Embeddings:** Multilingual embeddings (`multilingual-e5-small` / Qwen embeddings)
 * **Vector Database:** Qdrant
-* **Application Database:** PostgreSQL (owned primarily by the main backend/service layer, passing structured inputs as needed)[cite: 3]
-* **Validation & Schemas:** Pydantic[cite: 3]
-* **Background Jobs:** FastAPI background tasks initially; Redis + RQ when needed[cite: 3]
+* **Application Database:** PostgreSQL (owned primarily by the main backend/service layer, passing structured inputs as needed)
+* **Validation & Schemas:** Pydantic
+* **Background Jobs:** FastAPI background tasks initially; Redis + RQ when needed
 * **Agent Orchestration:** Direct workflow modules initially; LangGraph later if needed
 
 ---
@@ -32,7 +32,7 @@ Not every feature uses full RAG: semantic retrieval is reserved for features tha
 6. **Performance Analysis:** `Analyze Quiz Results -> Identify Weak Topics`
 7. **Personalized Plan:** `Analyze Progress -> Generate Plan`
 8. **Community Moderation:** `Classify -> Flag -> Human Review`
-9. **Duplicate Questions:** `Embed -> Similarity Search`[cite: 1, 2]
+9. **Duplicate Questions:** `Embed -> Similarity Search`
 
 ---
 ## Local Setup & Running the Project
@@ -95,6 +95,47 @@ Once running, open the interactive API docs at `http://localhost:8000/docs`.
 * `POST /quizzes` — Generate questions from indexed course material. The JSON body requires `course_id`; it supports optional `document_id` and `topic`, plus `num_questions`, `difficulty`, and `question_type`.
 
 Uploaded documents are chunked, embedded, and stored in Qdrant for the summary and quiz endpoints.
+
+### Performance analysis
+
+Call `POST /analytics/performance` from the course backend with 1–20 questions from
+one attempt. Use the original questions and answer key from `/quizzes`, adding
+`topic` and `student_answer` to each. The service trusts the submitted key.
+Use the exact option text or JSON `null` for a skipped question.
+
+```json
+{
+  "course_id": "cs101",
+  "target_language": "ar",
+  "quiz_results": [
+    {
+      "topic": "Python",
+      "question": "Which keyword defines a function?",
+      "question_type": "multiple_choice",
+      "options": ["def", "for", "if", "while"],
+      "correct_answer": "def",
+      "student_answer": "for",
+      "difficulty": "easy",
+      "explanation": "def introduces a function definition."
+    }
+  ]
+}
+```
+
+Python calculates accuracy as correct answers divided by all questions, including
+skips. The report groups results by topic and difficulty. Attempt levels start at
+0% (beginner), 50% (developing), 75% (proficient) and 90% (advanced).
+Topics below 60% are listed in `metrics.weak_topics` weakest first. Strengths
+start at 80%. Two or more wrong selections flag a topic for repeated errors.
+Topics with no answers appear in `unassessed_topics` instead of weak topics.
+An entirely skipped attempt has level `insufficient_data` and a zero score.
+These labels describe this attempt only, including topics sampled just once.
+
+Optional `student_id` is echoed locally. Feedback defaults to Arabic (`ar` or
+`Arabic`), with English available via `en` or `English`. Set `include_feedback`
+to false for scores without Ollama. Check `feedback_status` for `generated`,
+`not_requested`, `unavailable` or `invalid_output`. Metrics remain available
+when the model is offline or its response fails validation.
 
 ---
 

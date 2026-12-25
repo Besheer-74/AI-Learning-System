@@ -1,4 +1,3 @@
-# Python
 __pycache__/
 *.py[cod]
 *$py.class
@@ -20,18 +19,15 @@ wheels/
 .installed.cfg
 *.egg
 
-# Virtual Environments
 venv/
 .venv/
 env/
 ENV/
 
-# Environment Variables
 .env
 .env.*
 !.env.example
 
-# Local Vector DB & Storage
 qdrant_db/
 chroma_db/
 storage/
@@ -39,12 +35,10 @@ uploads/
 *.sqlite3
 *.db
 
-# Testing & Coverage
 .pytest_cache/
 .coverage
 htmlcov/
 
-# IDEs & OS
 .vscode/
 .idea/
 *.swp
