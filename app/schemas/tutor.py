@@ -26,6 +26,8 @@ class TutorRequest(BaseModel):
     chat_history: list[ChatMessage] = Field(default_factory=list, max_length=20)
     mode: TutorMode = Field(default="direct")
     target_language: str | None = Field(default=None)
+    include_summary: bool = Field(default=True)
+    use_reranker: bool | None = Field(default=None)
 
     @field_validator("course_id", "question", mode="before")
     @classmethod
@@ -53,3 +55,5 @@ class TutorContent(BaseModel):
 class TutorResponse(BaseModel):
     reply: TutorContent
     sources: list[str] = Field(default_factory=list)
+    used_summary: bool = Field(default=False)
+    reranked: bool = Field(default=False)

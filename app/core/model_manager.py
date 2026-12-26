@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import threading
+from contextlib import nullcontext
 from functools import lru_cache
 from typing import Any
 
@@ -32,6 +33,10 @@ class ModelManager:
         self._docling_converter: Any = None
         self._docling_lock = threading.Lock()
         self._qdrant_lock = threading.Lock()
+        self._qdrant_io_lock = threading.RLock()
+
+    def local_qdrant_guard(self) -> Any:
+        return self._qdrant_io_lock if self.settings.QDRANT_USE_LOCAL_DISK else nullcontext()
 
     def _cfg(self, name: str, default: Any) -> Any:
         return getattr(self.settings, name, default)
@@ -134,6 +139,7 @@ class ModelManager:
     def get_chat_kwargs(
         self,
         *,
+        model: str | None = None,
         json_schema: type[BaseModel] | dict[str, Any] | None = None,
         json_mode: bool = False,
         think: bool | None = None,
@@ -145,8 +151,9 @@ class ModelManager:
         default_think = bool(
             self._cfg("LLM_THINK", self._cfg("ENABLE_THINKING_DEFAULT", False))
         )
+        selected_model = (model or "").strip() or self.settings.LLM_MODEL
         kwargs: dict[str, Any] = {
-            "model": self.settings.LLM_MODEL,
+            "model": selected_model,
             "options": self.get_default_llm_options(
                 temperature=temperature,
                 num_ctx=num_ctx,

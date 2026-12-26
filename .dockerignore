@@ -1,0 +1,11 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+.env
+qdrant_db/
+tests/
+*.pdf
+.vscode/

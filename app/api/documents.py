@@ -4,11 +4,17 @@ import asyncio
 import logging
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 
+from app.api.common import execute_workflow
 from app.core.exceptions import AIServiceError
-from app.schemas.document import DocumentIngestionResponse
-from app.workflows.ingestion import ingest_document
+from app.schemas.document import (
+    DocumentDeleteResponse,
+    DocumentIngestionResponse,
+    YouTubeIngestionRequest,
+    YouTubeIngestionResponse,
+)
+from app.workflows.ingestion import delete_document, ingest_document, ingest_youtube
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/documents", tags=["Documents"])
@@ -59,3 +65,56 @@ async def upload_document(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An unexpected error occurred while processing the document.",
         ) from exc
+
+
+@router.post(
+    "/youtube",
+    response_model=YouTubeIngestionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_youtube_video(
+    request: YouTubeIngestionRequest,
+) -> YouTubeIngestionResponse:
+    return await execute_workflow(
+        logger,
+        "ingesting YouTube transcript",
+        lambda: ingest_youtube(request),
+    )
+
+
+@router.delete(
+    "/{document_id}",
+    response_model=DocumentDeleteResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def remove_document(
+    document_id: str,
+    course_id: str = Query(..., min_length=1),
+) -> DocumentDeleteResponse:
+    clean_course_id = course_id.strip()
+    clean_document_id = document_id.strip()
+    if not clean_course_id or not clean_document_id:
+        raise HTTPException(status_code=422, detail="course_id and document_id must not be blank")
+    return await execute_workflow(
+        logger,
+        "deleting document vectors",
+        lambda: delete_document(course_id=clean_course_id, document_id=clean_document_id),
+    )
+
+
+@router.delete(
+    "",
+    response_model=DocumentDeleteResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def remove_course_documents(
+    course_id: str = Query(..., min_length=1),
+) -> DocumentDeleteResponse:
+    clean_course_id = course_id.strip()
+    if not clean_course_id:
+        raise HTTPException(status_code=422, detail="course_id must not be blank")
+    return await execute_workflow(
+        logger,
+        "deleting course vectors",
+        lambda: delete_document(course_id=clean_course_id, document_id=None),
+    )

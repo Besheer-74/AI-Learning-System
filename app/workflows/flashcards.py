@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import difflib
 import re
+from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 
 from app.core.exceptions import AIServiceError, PromptInputError
@@ -16,9 +18,14 @@ from app.schemas.flashcards import (
     ExplainCardContent,
     ExplainCardRequest,
     ExplainCardResponse,
+    FlashcardItem,
     FlashcardRequest,
+    FlashcardReviewRequest,
+    FlashcardReviewResponse,
     FlashcardsContent,
     FlashcardsResponse,
+    NextDueFlashcardRequest,
+    NextDueFlashcardResponse,
 )
 from app.workflows.common import (
     DEFAULT_MAX_CONTEXT_CHARS,
@@ -29,6 +36,11 @@ from app.workflows.common import (
 )
 
 _LANGUAGE_RE = re.compile(r"^[\w\s\-\(\)]{2,40}$", re.UNICODE)
+_NON_WORD_RE = re.compile(r"[^\w\u0600-\u06FF\s]", re.UNICODE)
+_WHITESPACE_RE = re.compile(r"\s+")
+_LEITNER_INTERVAL_DAYS: dict[int, int] = {1: 1, 2: 2, 3: 4, 4: 7, 5: 14}
+_EXISTING_DUP_THRESHOLD = 0.90
+_BATCH_DUP_THRESHOLD = 0.92
 _EXTRA_CARD_FIELD_GUIDANCE = (
     "\n\nADDITIONAL FLASHCARD FIELD RULES:\n"
     "For every item in 'cards', populate:\n"
@@ -146,7 +158,133 @@ async def generate_flashcards(request: FlashcardRequest) -> FlashcardsResponse:
 
     raw_output = await llm.agenerate(messages, json_schema=FlashcardsContent)
     flashcards = parse_llm_json(raw_output, FlashcardsContent, label="flashcards")
-    return FlashcardsResponse(flashcards=flashcards, sources=sources)
+    duplicates_removed = 0
+    if request.deduplicate and flashcards.cards:
+        unique_cards, duplicates_removed = _deduplicate_cards(
+            flashcards.cards, request.existing_fronts
+        )
+        flashcards.cards = unique_cards
+    return FlashcardsResponse(
+        flashcards=flashcards,
+        sources=sources,
+        duplicates_removed=duplicates_removed,
+    )
+
+
+def _normalize_card_text(text: str) -> str:
+    lowered = text.lower()
+    cleaned = _NON_WORD_RE.sub(" ", lowered)
+    return _WHITESPACE_RE.sub(" ", cleaned).strip()
+
+
+def _card_similarity(text_a: str, text_b: str) -> float:
+    return difflib.SequenceMatcher(None, text_a, text_b).ratio()
+
+
+def _deduplicate_cards(
+    cards: list[FlashcardItem],
+    existing_fronts: list[str],
+) -> tuple[list[FlashcardItem], int]:
+    existing_norms = [
+        norm for raw in existing_fronts if (norm := _normalize_card_text(raw))
+    ]
+    existing_set = set(existing_norms)
+    kept: list[FlashcardItem] = []
+    kept_norms: list[str] = []
+    kept_set: set[str] = set()
+    removed = 0
+
+    for card in cards:
+        norm = _normalize_card_text(card.front)
+        if not norm:
+            kept.append(card)
+            continue
+        is_existing_dup = norm in existing_set or any(
+            _card_similarity(norm, prev) >= _EXISTING_DUP_THRESHOLD
+            for prev in existing_norms
+        )
+        is_batch_dup = norm in kept_set or any(
+            _card_similarity(norm, prev) >= _BATCH_DUP_THRESHOLD
+            for prev in kept_norms
+        )
+        if is_existing_dup or is_batch_dup:
+            removed += 1
+            continue
+        kept.append(card)
+        kept_norms.append(norm)
+        kept_set.add(norm)
+
+    return kept, removed
+
+
+def _as_utc(value: datetime | None) -> datetime:
+    if value is None:
+        return datetime.now(timezone.utc)
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def review_flashcard(request: FlashcardReviewRequest) -> FlashcardReviewResponse:
+    previous_box = request.current_box
+    next_box = min(previous_box + 1, 5) if request.correct else 1
+    interval_days = _LEITNER_INTERVAL_DAYS[next_box]
+    base_time = _as_utc(request.reviewed_at)
+    return FlashcardReviewResponse(
+        card_id=request.card_id,
+        previous_box=previous_box,
+        next_box=next_box,
+        interval_days=interval_days,
+        next_due_at=base_time + timedelta(days=interval_days),
+        mastered=next_box == 5,
+    )
+
+
+def select_next_due_flashcard(
+    request: NextDueFlashcardRequest,
+) -> NextDueFlashcardResponse:
+    current_time = _as_utc(request.now)
+    box_counts = {box: 0 for box in range(1, 6)}
+    due_cards = []
+    candidates = []
+
+    for card in request.cards:
+        box_counts[card.box] = box_counts.get(card.box, 0) + 1
+        due_time = _as_utc(card.next_due_at)
+        if due_time <= current_time:
+            due_cards.append((card, due_time))
+        if request.exclude_card_id is None or card.card_id != request.exclude_card_id:
+            candidates.append((card, due_time))
+
+    filtered_due = [
+        (card, due_time)
+        for card, due_time in due_cards
+        if request.exclude_card_id is None or card.card_id != request.exclude_card_id
+    ]
+    if filtered_due:
+        filtered_due.sort(key=lambda item: (item[0].box, item[1], item[0].card_id))
+        return NextDueFlashcardResponse(
+            card=filtered_due[0][0],
+            is_due=True,
+            due_count=len(due_cards),
+            box_counts=box_counts,
+        )
+
+    if candidates:
+        candidates.sort(key=lambda item: (item[1], item[0].box, item[0].card_id))
+        return NextDueFlashcardResponse(
+            card=candidates[0][0],
+            is_due=False,
+            due_count=len(due_cards),
+            box_counts=box_counts,
+        )
+
+    return NextDueFlashcardResponse(
+        card=None,
+        is_due=False,
+        due_count=len(due_cards),
+        box_counts=box_counts,
+    )
 
 
 async def explain_flashcard(request: ExplainCardRequest) -> ExplainCardResponse:

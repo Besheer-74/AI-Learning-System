@@ -13,6 +13,8 @@ class SummaryRequest(BaseModel):
     topic: str | None = Field(default=None)
     detail_level: DetailLevel = Field(default="standard")
     target_language: str | None = Field(default=None)
+    use_map_reduce: bool | None = Field(default=None)
+    save_course_summary: bool = Field(default=False)
 
     @field_validator("course_id", mode="before")
     @classmethod
@@ -53,3 +55,5 @@ class SummaryContent(BaseModel):
 class SummaryResponse(BaseModel):
     summary: SummaryContent
     sources: list[str] = Field(default_factory=list)
+    used_map_reduce: bool = Field(default=False)
+    windows_summarized: int = Field(default=1, ge=1)

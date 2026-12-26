@@ -125,8 +125,11 @@ Use the exact option text or JSON `null` for a skipped question.
 Python calculates accuracy as correct answers divided by all questions, including
 skips. The report groups results by topic and difficulty. Attempt levels start at
 0% (beginner), 50% (developing), 75% (proficient) and 90% (advanced).
-Topics below 60% are listed in `metrics.weak_topics` weakest first. Strengths
-start at 80%. Two or more wrong selections flag a topic for repeated errors.
+Topics below 60% are listed in `metrics.weak_topics` weakest first. Topics from
+60% to 79.99% appear in `metrics.needs_review_topics` weakest first. Strengths
+start at 80% and are ordered strongest first. `explanation` is optional when
+submitting student answers. Two or more wrong selections flag a topic for
+repeated errors.
 Topics with no answers appear in `unassessed_topics` instead of weak topics.
 An entirely skipped attempt has level `insufficient_data` and a zero score.
 These labels describe this attempt only, including topics sampled just once.
@@ -136,6 +139,83 @@ Optional `student_id` is echoed locally. Feedback defaults to Arabic (`ar` or
 to false for scores without Ollama. Check `feedback_status` for `generated`,
 `not_requested`, `unavailable` or `invalid_output`. Metrics remain available
 when the model is offline or its response fails validation.
+
+### Community moderation
+
+Call `POST /community/moderate` before publishing a question, answer, comment or post.
+Only `submission_text` is required (1 to 8,000 characters). The default type is
+`question`. The course backend can supply a topic, guidelines and a preferred
+language for the model's explanation (`en`, `English`, `ar` or `Arabic`).
+
+```json
+{
+  "submission_text": "Can I get a hint about Python loops?",
+  "submission_type": "question",
+  "course_topic": "Python",
+  "community_guidelines": "Give hints and encourage independent work.",
+  "target_language": "en"
+}
+```
+
+Use `action` to decide what happens next. HTTP 200 alone does not mean approval.
+
+| Action | What the calling service should do |
+| --- | --- |
+| `approve` | Allow publication. Requires no reported concerns and confidence of at least 0.80. |
+| `reject` | Block a clear violation involving abuse, spam or cheating. Requires at least medium severity and confidence of 0.90 or higher. |
+| `flag_for_review` | Hold publication and route the item to a moderator. Check `review_reason` for the cause. |
+
+The service returns `categories`, `severity`, `confidence`, `reason`, `decision_source`,
+`review_reason` and `requires_human_review` alongside the action. Confidence is
+self-reported by the model. Missing scores are returned as `null`.
+Possible contact details and repeated links can trigger review locally.
+Privacy or safety concerns, uncertain decisions, input beyond the model's
+context budget, timeouts, overload and invalid model output also require review.
+The calling service stores submissions and manages the review queue.
+
+Identical requests share one in-flight model call. Each worker reuses up to
+256 validated decisions for two minutes, keyed by the full request including
+context and language. Fallback responses are never cached.
+
+### Duplicate questions detection
+
+Use the community endpoints to index existing student questions and detect
+semantically similar or paraphrased duplicates using embeddings and Qdrant
+(`COMMUNITY_COLLECTION_NAME`, default threshold `DUPLICATE_SIMILARITY_THRESHOLD = 0.85`):
+
+* `POST /community/questions` — Embed and upsert a community question (`course_id`, `question_id`, `question`, optional `body` and `topic`). Re-indexing the same `(course_id, question_id)` overwrites the existing point.
+* `POST /community/duplicate-questions` — Return matching questions with `similarity_score` (`0.0–1.0`), `similarity_percent` (`0–100`), and `is_duplicate`. Supports optional `body`, `topic`, `exclude_question_id`, `top_k` (`1–20`, default `5`), and `similarity_threshold` (`0.0–1.0`). Returns `200 OK` with an empty list if the collection has not been created yet.
+* `DELETE /community/questions/{question_id}?course_id=...` — Remove an indexed question from Qdrant. Returns `deleted: false` if the question is missing or belongs to another course.
+
+Search uses the configured embedding model for both indexing and lookup. Invalid
+vectors trigger one CPU retry. After a successful retry, community questions use
+the CPU for five minutes before trying the default device again. Invalid vectors
+are never written. Re-index any questions previously saved with zero vectors.
+
+The similarity threshold is inclusive. Treat scores as similarity measures
+without interpreting them as probabilities. The service expands common gradient
+descent terms and filters several opposing operations, such as converting two
+types in reverse order. The stored text is preserved. Present matches as
+suggestions, especially for dialects, abbreviations and mixed-language questions.
+
+### Additional AI Capabilities
+
+* **YouTube & Audio Ingestion:** `POST /documents/youtube` extracts transcripts using `youtube-transcript-api` with automatic `yt-dlp` + `faster-whisper` fallback, chunks and stores them in Qdrant, and optionally summarizes the lecture.
+* **Document Deletion:** `DELETE /documents/{document_id}?course_id=...` deletes one document's vectors; `DELETE /documents?course_id=...` deletes all vectors for a course.
+* **Cross-Encoder Reranker & Global Summary in RAG:** `POST /tutor` supports `use_reranker` (powered by `RERANK_ENABLED` / `RERANK_MODEL`) and `include_summary` (injecting stored `course_summary` points excluded from normal chunk retrieval).
+* **Live SSE Tutor Streaming:** `POST /tutor/stream` streams Server-Sent Events (`meta`, `token`, `done`, `error`).
+* **Map-Reduce Summarization:** `POST /summaries` supports `use_map_reduce` for long courses and `save_course_summary` to persist the summary in Qdrant for tutor context injection.
+* **Flashcards Deduplication & Leitner Spaced Repetition:** `POST /flashcards` accepts `existing_fronts` and `deduplicate` (returns `duplicates_removed`). `POST /flashcards/review` and `POST /flashcards/next-due` implement 5-box Leitner scheduling (`1, 2, 4, 7, 14` days).
+* **Local Embedding Fallback:** Set `EMBEDDING_FALLBACK_MODEL` to fall back to `sentence-transformers` if Ollama embeddings are unavailable.
+* **Background Jobs:** `POST /jobs/ingest/youtube`, `POST /jobs/summaries`, and `GET /jobs/{job_id}` track long-running ingestion and summarization tasks (with optional `CELERY_BROKER_URL` support).
+
+Optional packages for these extras are listed in `requirements-optional.txt` (`pip install -r requirements-optional.txt`).
+
+### Health, Docker & Live Verification
+
+* `GET /health/details` — Reports live Ollama and Qdrant connectivity (`ok` or `degraded`). Protected by `SERVICE_API_KEY` when enabled.
+* `docker compose up --build` — Starts `ollama`, `qdrant`, and `ai-service` together using `Dockerfile` and `docker-compose.yml`.
+* `python -m app.evaluation.live_smoke` — Runs a real end-to-end smoke benchmark against live Ollama (`qwen3.5:4b` + `qwen3-embedding:0.6b`) using an isolated in-memory Qdrant instance, reporting per-step latency, validity rate, and citation grounding rate.
 
 ---
 

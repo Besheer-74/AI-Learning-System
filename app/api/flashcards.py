@@ -9,9 +9,18 @@ from app.schemas.flashcards import (
     ExplainCardRequest,
     ExplainCardResponse,
     FlashcardRequest,
+    FlashcardReviewRequest,
+    FlashcardReviewResponse,
     FlashcardsResponse,
+    NextDueFlashcardRequest,
+    NextDueFlashcardResponse,
 )
-from app.workflows.flashcards import explain_flashcard, generate_flashcards
+from app.workflows.flashcards import (
+    explain_flashcard,
+    generate_flashcards,
+    review_flashcard,
+    select_next_due_flashcard,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -34,3 +43,17 @@ async def explain_card(request: ExplainCardRequest) -> ExplainCardResponse:
         "explaining flashcard",
         lambda: explain_flashcard(request),
     )
+
+
+@router.post("/review", response_model=FlashcardReviewResponse, status_code=status.HTTP_200_OK)
+async def review_card(request: FlashcardReviewRequest) -> FlashcardReviewResponse:
+    return review_flashcard(request)
+
+
+@router.post(
+    "/next-due",
+    response_model=NextDueFlashcardResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def next_due_card(request: NextDueFlashcardRequest) -> NextDueFlashcardResponse:
+    return select_next_due_flashcard(request)

@@ -23,6 +23,7 @@ class LLM:
         self,
         messages: Sequence[dict[str, str]],
         *,
+        model: str | None = None,
         json_schema: type[BaseModel] | dict[str, Any] | None = None,
         json_mode: bool = False,
         think: bool | None = None,
@@ -32,6 +33,7 @@ class LLM:
         **options: Any,
     ) -> str:
         kwargs = self.manager.get_chat_kwargs(
+            model=model,
             json_schema=json_schema,
             json_mode=json_mode,
             think=think,
@@ -52,6 +54,7 @@ class LLM:
         self,
         messages: Sequence[dict[str, str]],
         *,
+        model: str | None = None,
         json_schema: type[BaseModel] | dict[str, Any] | None = None,
         json_mode: bool = False,
         think: bool | None = None,
@@ -61,6 +64,7 @@ class LLM:
         **options: Any,
     ) -> str:
         kwargs = self.manager.get_chat_kwargs(
+            model=model,
             json_schema=json_schema,
             json_mode=json_mode,
             think=think,

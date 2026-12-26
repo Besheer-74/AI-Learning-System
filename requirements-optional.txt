@@ -1,0 +1,5 @@
+sentence-transformers>=3.0.0
+youtube-transcript-api>=0.6.2
+faster-whisper>=1.0.3
+yt-dlp>=2024.10.0
+celery>=5.4.0
